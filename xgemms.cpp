@@ -9,6 +9,13 @@
 
 namespace xgemms {
 
+// Map scalar types to their 256-bit SIMD vector without passing __m256 / __m256d
+// through std::conditional_t, which strips GCC's vector_size attribute and
+// triggers -Wignored-attributes.
+template<class T> struct Vec256;
+template<> struct Vec256<float>  { using type = __m256; };
+template<> struct Vec256<double> { using type = __m256d; };
+
 template<int N, Pack A, Pack B>
 void sgemms(Shape<N> size, InputView<float, A> a, InputView<float, B> b,
             std::initializer_list<Output> outputs) {
@@ -511,7 +518,7 @@ void dag::geam(Shape<N> shape, const Task& op, const Tile<T>* tiles) {
     // Runtime shapes advance one vector at a time, then peel the tail.
     constexpr int lanes = 32 / sizeof(T);
     constexpr int group = N ? 8 : 1;
-    using Vec = std::conditional_t<std::is_same_v<T, float>, __m256, __m256d>;
+    using Vec = typename Vec256<T>::type;
     if (op.dst[1]) {
         // Winograd shares a load or a partial sum across two destinations.
         const auto& other = tiles[op.dst[1]];
